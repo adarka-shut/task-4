@@ -11,7 +11,7 @@ export interface Flight {
   status: FlightStatus;
   unscheduledReason?: string;
   dependencies: string[];
-  runwayRequirement?: number;
+  runwayRequirement?: number; // minimum required runway length in meters
   // Set after scheduling:
   scheduledTime?: Date;
   assignedRunway?: number;
@@ -58,7 +58,7 @@ export interface AirportStatus {
   unscheduledCount: number;
   cancelledCount: number;
   unscheduledReasons: Array<{ id: string; callsign: string; reason: string }>;
-  runwayUsage: Array<{ runway: number; slotCount: number; nextAvailableAfter: string | null }>;
+  runwayUsage: Array<{ runway: number; lengthM: number; slotCount: number; nextAvailableAfter: string | null }>;
   availableGates: number;
 }
 
@@ -70,6 +70,7 @@ export interface BottleneckResult {
 
 export interface RunwayStatus {
   runway: number;
+  lengthM: number;
   slots: Array<{ flightId: string; callsign: string; time: string; phase: FlightPhase }>;
   nextAvailableAfter: string | null;
 }

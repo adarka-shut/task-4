@@ -1,4 +1,4 @@
-import { config } from "./config.js";
+import { config, getRunwayLength } from "./config.js";
 import type {
   AirportStatus,
   BottleneckResult,
@@ -45,10 +45,6 @@ export class ATCScheduler {
   ): { success: boolean; message: string } {
     if (this.flights.has(id)) {
       return { success: false, message: `Flight ${id} already exists in queue.` };
-    }
-    // Validate runway requirement
-    if (runwayRequirement !== undefined && (runwayRequirement < 1 || runwayRequirement > config.RUNWAY_COUNT)) {
-      return { success: false, message: `Runway ${runwayRequirement} does not exist (runways 1–${config.RUNWAY_COUNT}).` };
     }
     // Validate dependencies exist
     for (const depId of dependencies) {
@@ -142,6 +138,7 @@ export class ATCScheduler {
       const last = slots[0];
       return {
         runway,
+        lengthM: getRunwayLength(runway),
         slotCount: slots.length,
         nextAvailableAfter: last ? this.nextAvailableAfterSlot(last).toISOString() : null,
       };
@@ -239,6 +236,7 @@ export class ATCScheduler {
 
       return {
         runway,
+        lengthM: getRunwayLength(runway),
         slots,
         nextAvailableAfter: lastSlot ? this.nextAvailableAfterSlot(lastSlot).toISOString() : null,
       };
@@ -368,33 +366,29 @@ export class ATCScheduler {
       flight.requestedTime.getTime() + config.MAX_SCHEDULING_HORIZON_MIN * 60_000
     );
 
-    // Find the best (earliest) runway slot
+    // Find the best (earliest) runway slot, filtering by minimum length requirement
     let bestRunway: number | null = null;
     let bestTime: Date | null = null;
 
-    if (flight.runwayRequirement !== undefined) {
-      const t = this.findEarliestSlotOnRunway(flight.runwayRequirement, flight.phase, earliest);
-      if (t <= horizon) {
-        bestRunway = flight.runwayRequirement;
+    const eligibleRunways = this.eligibleRunwaysByLength(flight.runwayRequirement);
+    if (eligibleRunways.length === 0) {
+      flight.status = "unscheduled";
+      flight.unscheduledReason = `No runway meets the required length of ${flight.runwayRequirement} meters (available: ${this.runwayLengthsSummary()})`;
+      return;
+    }
+
+    for (const r of eligibleRunways) {
+      const t = this.findEarliestSlotOnRunway(r, flight.phase, earliest);
+      if (t <= horizon && (bestTime === null || t < bestTime)) {
+        bestRunway = r;
         bestTime = t;
-      } else {
-        flight.status = "unscheduled";
-        flight.unscheduledReason = `Required runway ${flight.runwayRequirement} unavailable within ${config.MAX_SCHEDULING_HORIZON_MIN}-minute horizon`;
-        return;
       }
-    } else {
-      for (let r = 1; r <= config.RUNWAY_COUNT; r++) {
-        const t = this.findEarliestSlotOnRunway(r, flight.phase, earliest);
-        if (t <= horizon && (bestTime === null || t < bestTime)) {
-          bestRunway = r;
-          bestTime = t;
-        }
-      }
-      if (bestRunway === null || bestTime === null) {
-        flight.status = "unscheduled";
-        flight.unscheduledReason = `All runways occupied within ${config.MAX_SCHEDULING_HORIZON_MIN}-minute horizon`;
-        return;
-      }
+    }
+
+    if (bestRunway === null || bestTime === null) {
+      flight.status = "unscheduled";
+      flight.unscheduledReason = `All eligible runways occupied within ${config.MAX_SCHEDULING_HORIZON_MIN}-minute horizon`;
+      return;
     }
 
     // Assign gate for landings
@@ -486,6 +480,19 @@ export class ATCScheduler {
         this.cascadeCancel(flight.id, affected);
       }
     }
+  }
+
+  private eligibleRunwaysByLength(minLengthM?: number): number[] {
+    const all = Array.from({ length: config.RUNWAY_COUNT }, (_, i) => i + 1);
+    if (minLengthM === undefined) return all;
+    return all.filter((r) => getRunwayLength(r) >= minLengthM);
+  }
+
+  private runwayLengthsSummary(): string {
+    return Array.from({ length: config.RUNWAY_COUNT }, (_, i) => {
+      const r = i + 1;
+      return `RWY${r}=${getRunwayLength(r)}m`;
+    }).join(", ");
   }
 
   /** Earliest time any operation can follow this slot (conservative: satisfies all phase combos). */

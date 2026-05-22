@@ -30,7 +30,7 @@ server.tool(
       .int()
       .positive()
       .optional()
-      .describe("Specific runway number required (omit for any runway)"),
+      .describe("Minimum required runway length in meters (omit for any runway)"),
   },
   async ({ id, callsign, phase, priority, requestedTime, dependencies, runwayRequirement }) => {
     const result = scheduler.submitFlight(

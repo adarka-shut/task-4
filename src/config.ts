@@ -10,6 +10,9 @@ const envSchema = z.object({
   GATE_TURNAROUND_MIN: z.coerce.number().positive().default(45),
   DEPENDENCY_BUFFER_MIN: z.coerce.number().positive().default(5),
   MAX_SCHEDULING_HORIZON_MIN: z.coerce.number().positive().default(180),
+  RUNWAY_1_LENGTH_M: z.coerce.number().int().positive().default(3000),
+  RUNWAY_2_LENGTH_M: z.coerce.number().int().positive().default(3000),
+  RUNWAY_3_LENGTH_M: z.coerce.number().int().positive().default(3000),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -22,3 +25,12 @@ if (!parsed.success) {
 export const config = parsed.data;
 
 export type Config = typeof config;
+
+export function getRunwayLength(runway: number): number {
+  switch (runway) {
+    case 1: return config.RUNWAY_1_LENGTH_M;
+    case 2: return config.RUNWAY_2_LENGTH_M;
+    case 3: return config.RUNWAY_3_LENGTH_M;
+    default: return 3000;
+  }
+}
